@@ -29,6 +29,6 @@ jobs:
         if: github.event_name == 'push'
         run: |
           mkdir out
-          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/out:/out" "$MICROPYTHON_IMAGE" \
-            micropython -m mip install --target /out "github:$GITHUB_REPOSITORY@$GITHUB_SHA"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/out:/out" --entrypoint micropython "$MICROPYTHON_IMAGE" \
+            -m mip install --target /out "github:$GITHUB_REPOSITORY@$GITHUB_SHA"
           cmp gadgetpush.py out/gadgetpush.py

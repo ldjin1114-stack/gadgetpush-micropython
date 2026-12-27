@@ -121,6 +121,7 @@ After a deep sleep the board only asks when your program calls `check()`. That c
 - At each check the board sends its MAC address and the version it runs, and the version it went back from. That is how the server tells boards apart.
 - `gadgetpush.HOST` is the server that the board asks. It can be one of your own: the [JSON answer](https://gadgetpush.app/docs/api) is small, and there is a little server for it in [tests/run.py](tests/run.py).
 - Tried on a real XIAO ESP32C6 with MicroPython 1.29.0: an update, a version with an error, one with a typing mistake, one that hangs, a restart in the middle of a download, a damaged file, a full disk, deep sleep and a watchdog. We have not tried other boards that run MicroPython, such as the Pico W.
+- GitHub runs [the tests](tests/run.py) with MicroPython 1.24.1 to 1.29.0 at every change and once a month. They run on a computer, not on a board.
 
 ## Help
 

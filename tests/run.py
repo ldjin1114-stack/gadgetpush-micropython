@@ -103,7 +103,7 @@ def micropython(file, folder):
         command = shlex.split(os.environ["MICROPYTHON"])
     else:
         command = ["docker", "run", "--rm", "--network", "host", "--user", "%d:%d" % (os.getuid(), os.getgid()),
-                   "-v", "%s:/board" % folder, "-w", "/board", IMAGE, "micropython"]
+                   "-v", "%s:/board" % folder, "-w", "/board", "--entrypoint", "micropython", IMAGE]
     return subprocess.run([*command, file], cwd=folder, timeout=120, encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
 
