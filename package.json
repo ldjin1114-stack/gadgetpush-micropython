@@ -1,0 +1,6 @@
+{
+  "urls": [
+    ["gadgetpush.py", "github:ldjin1114-stack/gadgetpush-micropython/gadgetpush.py"]
+  ],
+  "version": "0.1.1"
+}
