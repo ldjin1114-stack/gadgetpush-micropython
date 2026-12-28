@@ -137,7 +137,7 @@ def test_it_can_keep_its_health_to_itself(board):
 
 def test_trouble_with_the_health_values_never_stops_a_check(board):
     main = board.folder / "main.py"
-    main.write_text(main.read_text().replace("gadgetpush.start", "gadgetpush._cause = None\ngadgetpush._seen = 'broken'\ngadgetpush.start"))
+    main.write_text(main.read_text().replace("gadgetpush.start", "gadgetpush._up = None\ngadgetpush.start"))
     has(board.start(), "nothing new (current)", "hello from cable")
     assert "up" not in board.server.asked[-1]
 
