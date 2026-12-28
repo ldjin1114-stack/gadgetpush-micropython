@@ -123,7 +123,23 @@ def test_a_new_version_arrives_and_stays(board):
     board.release("1.0.1", APP)
     has(board.start(), "fetching 1.0.1", "starting 1.0.1 from gp/a/, on trial", "hello from 1.0.1", "keeping 1.0.1")
     has(board.start(), "nothing new (current)", "hello from 1.0.1")
-    assert board.server.asked[-1] == {"key": "gp_test", "id": "02:00:00:00:00:01", "ver": "1.0.1"}
+    asked = board.server.asked[-1]
+    assert [asked[k] for k in ("key", "id", "ver", "reset")] == ["gp_test", "02:00:00:00:00:01", "1.0.1", "power"]
+    assert int(asked["up"]) < 60 and int(asked["heap"]) > 10000 and "rssi" not in asked and "bad" not in asked
+
+
+def test_it_can_keep_its_health_to_itself(board):
+    main = board.folder / "main.py"
+    main.write_text(main.read_text().replace("gadgetpush.start", "gadgetpush.health = False\ngadgetpush.start"))
+    has(board.start(), "nothing new (current)", "hello from cable")
+    assert set(board.server.asked[-1]) == {"key", "id", "ver"}
+
+
+def test_trouble_with_the_health_values_never_stops_a_check(board):
+    main = board.folder / "main.py"
+    main.write_text(main.read_text().replace("gadgetpush.start", "gadgetpush._cause = None\ngadgetpush._seen = 'broken'\ngadgetpush.start"))
+    has(board.start(), "nothing new (current)", "hello from cable")
+    assert "up" not in board.server.asked[-1]
 
 
 def test_a_version_that_stops_with_an_error(board):
@@ -132,6 +148,8 @@ def test_a_version_that_stops_with_an_error(board):
     board.release("1.0.2", "print('hello from 1.0.2')\nprint(1 / 0)\n")
     has(board.start(), "hello from 1.0.2", "ZeroDivisionError", "going back to 1.0.1", "nothing new (stuck)", "hello from 1.0.1")
     assert board.server.refused == {"1.0.2"} and board.version() == "1.0.1"
+    told = next(a for a in board.server.asked if a.get("bad") == "1.0.2")
+    assert (told["ver"], told["reset"]) == ("1.0.1", "panic")       # the error, and which version it was in
     board.release("1.0.3", APP)                     # the repaired one
     has(board.start(), "hello from 1.0.3", "keeping 1.0.3")
 
@@ -152,8 +170,19 @@ def test_a_version_that_stops_later_can_be_repaired(board):
     assert r.returncode == RESET, r.stdout
     r = micropython("main.py", board.folder)        # it passes the trial, then stops. The board waits 30 seconds
     has(r.stdout, "keeping 1.0.1", "ZeroDivisionError", "restarts in 30 seconds")
+    assert board.server.asked[-1]["reset"] == "power"
     board.release("1.0.2", APP)
     has(board.start(), "fetching 1.0.2", "hello from 1.0.2", "keeping 1.0.2")
+    told = [(a["ver"], a["reset"]) for a in board.server.asked[-3:]]
+    assert told == [("1.0.1", "power"), ("1.0.1", "panic"), ("1.0.2", "power")], told      # the error is told once
+
+
+def test_a_full_disk_does_not_keep_it_from_restarting(board):
+    (board.folder / "app.py").write_text("print(1 / 0)\n")
+    (board.folder / "gp" / "state.new").mkdir(parents=True)     # nothing can be written under this name any more
+    r = micropython("main.py", board.folder)
+    has(r.stdout, "ZeroDivisionError", "restarts in 30 seconds")
+    assert r.returncode == RESET, r.stdout
 
 
 def test_a_damaged_file(board):

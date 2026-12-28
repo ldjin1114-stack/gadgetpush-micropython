@@ -87,6 +87,7 @@ In `main.py`, all of them optional:
 | `gadgetpush.before_install = f` | Calls `f()` before a new version is fetched, for example to switch motors off. |
 | `gadgetpush.feed = wdt.feed` | Keeps your watchdog calm during an update. Give the watchdog 10 seconds or more. |
 | `gadgetpush.log = lambda *text: None` | Keeps it quiet. |
+| `gadgetpush.health = False` | Does not send how the board is doing. |
 
 In `app.py`:
 
@@ -119,6 +120,7 @@ After a deep sleep the board only asks when your program calls `check()`. That c
 - It replaces your program, not MicroPython itself. The ready-made builds for the ESP32-C3, C6 and S3 have room for one MicroPython only, so a new one needs the cable.
 - **Back to the cable:** `mpremote rm -r :gp` deletes what came over Wi-Fi. The board then runs the `app.py` that you copied.
 - At each check the board sends its MAC address and the version it runs, and the version it went back from. That is how the server tells boards apart.
+- It also sends how it is doing: how long it has been running, why it started, its free memory and its Wi-Fi signal. The project page shows them and can send you a message when a board keeps restarting. An error that ends your program counts as a crash there. See [Board health](https://gadgetpush.app/docs#board-health).
 - `gadgetpush.HOST` is the server that the board asks. It can be one of your own: the [JSON answer](https://gadgetpush.app/docs/api) is small, and there is a little server for it in [tests/run.py](tests/run.py).
 - Tried on a real XIAO ESP32C6 with MicroPython 1.29.0: an update, a version with an error, one with a typing mistake, one that hangs, a restart in the middle of a download, a damaged file, a full disk, deep sleep and a watchdog. We have not tried other boards that run MicroPython, such as the Pico W.
 - GitHub runs [the tests](tests/run.py) with MicroPython 1.24.1 to 1.29.0 at every change and once a month. They run on a computer, not on a board.

@@ -29,7 +29,7 @@ import socket
 import sys
 import time
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 HOST = "https://gadgetpush.app"
 FOLDER = "/gp"                  # holds the versions that came over Wi-Fi, in two folders that take turns: a and b
 ID = ":".join("%02X" % b for b in machine.unique_id())
@@ -37,6 +37,7 @@ ID = ":".join("%02X" % b for b in machine.unique_id())
 log = print                     # gadgetpush.log = lambda *text: None  keeps it quiet
 before_install = None           # called before a new version is fetched, for example to switch motors off
 feed = None                     # called again and again during an update, for example the feed() of your watchdog
+health = True                   # tells the project page how the board is doing: how long it runs, why it started, memory, Wi-Fi
 version = ""                    # the version that runs now
 error = ""                      # why the last check failed
 
@@ -78,6 +79,9 @@ _state = None                   # what is in state.json: now, and during a trial
 _key = ""
 _every = 60 * 60 * 1000
 _next = None
+_cause = "other"                # why the board started
+_up = 0                         # for how many ms it has been running, up to _seen
+_seen = time.ticks_ms()
 
 
 def wifi(name, password, seconds=15):
@@ -101,7 +105,7 @@ def start(key, first="cable", every=60, give_up_after=10):
     every: minutes between two checks
     give_up_after: how many minutes a new version has for reaching the server
     """
-    global _state, _key, _every, version
+    global _state, _key, _every, _cause, version
     _key = key
     _every = int(min(every, 6000) * 60 * 1000)
     try:
@@ -110,6 +114,12 @@ def start(key, first="cable", every=60, give_up_after=10):
     except (OSError, ValueError):
         _state = {"now": ["", first]}
     slept = machine.reset_cause() == machine.DEEPSLEEP_RESET
+    if "stopped" in _state:     # your program stopped with an error, and that is why the board restarted
+        _note_stop(False)
+        _cause = "panic"
+    else:
+        _cause = {machine.PWRON_RESET: "power", machine.HARD_RESET: "software", machine.WDT_RESET: "wdt",
+                  machine.DEEPSLEEP_RESET: "sleep", machine.SOFT_RESET: "software"}.get(machine.reset_cause(), "other")
     if "trial" in _state:
         # A restart ends the trial. Only a board that sleeps between its measurements gets more than one start.
         if _state["trial"] >= (10 if slept else 1):
@@ -130,9 +140,10 @@ def start(key, first="cable", every=60, give_up_after=10):
     except Exception as e:
         sys.print_exception(e)
         if "trial" in _state:
-            _go_back("stopped with an error")
+            _go_back("stopped with an error", True)
         log("GadgetPush: the program stopped, the board restarts in 30 seconds")
         time.sleep(30)
+        _note_stop(True)
         machine.reset()
 
 
@@ -163,7 +174,7 @@ def _check(from_app):
         url = "%s/api/v1/check?key=%s&id=%s&ver=%s" % (HOST, _quote(_key), ID, _quote(now))
         if "bad" in _state:
             url += "&bad=" + _quote(_state["bad"])
-        s, size = _get(url)
+        s, size = _get(url + _health())
         try:
             answer = json.loads(s.read(size))
         finally:
@@ -181,6 +192,36 @@ def _check(from_app):
         wait = 30 * 1000
     _next = time.ticks_add(time.ticks_ms(), min(wait, _every))
     return not error
+
+
+def _note_stop(stopped):
+    """Remembers over a restart that your program stopped with an error."""
+    if stopped:
+        _state["stopped"] = 1
+    else:
+        _state.pop("stopped")
+    try:
+        _save(_state)
+    except OSError:
+        pass                    # a full disk. Restarting is worth more than knowing why
+
+
+def _health():
+    """How the board is doing, for the project page. Whatever goes wrong here, the check for a new version goes on."""
+    global _up, _seen
+    text = ""
+    try:
+        now = time.ticks_ms()
+        _up += time.ticks_diff(now, _seen)      # added up, because ticks_ms() starts again at 0 after 12 days
+        _seen = now
+        if health:
+            gc.collect()
+            text = "&up=%d&reset=%s&heap=%d" % (_up // 1000, _cause, gc.mem_free())
+            import network
+            text += "&rssi=%d" % network.WLAN(network.STA_IF).status("rssi")
+    except Exception:
+        pass                    # most of all: not on Wi-Fi, so there is no signal to tell
+    return text
 
 
 def _install(answer):
@@ -255,9 +296,12 @@ def _unpack(path, folder):
         raise ValueError("there is no app.py at the top of the .tar")
 
 
-def _go_back(why):
+def _go_back(why, stopped=False):
     log("GadgetPush:", _state["now"][1], why + ", going back to", _state["old"][1])
-    _save({"now": _state["old"], "bad": _state["now"][1]})
+    state = {"now": _state["old"], "bad": _state["now"][1]}
+    if stopped:
+        state["stopped"] = 1
+    _save(state)
     time.sleep_ms(200)
     machine.reset()
 

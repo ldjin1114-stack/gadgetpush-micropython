@@ -2,7 +2,10 @@
 import ffi
 
 PWRON_RESET = 1
+HARD_RESET = 2
+WDT_RESET = 3
 DEEPSLEEP_RESET = 4
+SOFT_RESET = 5
 
 
 def unique_id():
