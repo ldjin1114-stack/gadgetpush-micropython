@@ -128,3 +128,5 @@ After a deep sleep the board only asks when your program calls `check()`. That c
 ## Help
 
 [The guide, step by step](https://gadgetpush.app/guides/micropython-ota-update) · [When a board does not update](https://gadgetpush.app/docs/troubleshooting) · support@gadgetpush.app
+
+The same for [Arduino](https://github.com/ldjin1114-stack/gadgetpush-arduino) and [ESP-IDF](https://components.espressif.com/components/ldjin1114-stack/gadgetpush).
