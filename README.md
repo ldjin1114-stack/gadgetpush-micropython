@@ -32,6 +32,16 @@ On the project page you see which board runs what, and you decide how many board
 
 ## Start
 
+Do you use a coding tool such as Claude Code, Cursor or Codex? Paste this line into it, in the folder of your project:
+
+```text
+Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
+```
+
+It does the steps below. You approve the sign-in and plug the board in once.
+
+By hand:
+
 1. [Create a free account](https://gadgetpush.app/signup?utm_source=github&utm_medium=readme&utm_campaign=micropython) (5 boards, no credit card). Add a project with the chip family **MicroPython or other** and copy its device key.
 2. Put `gadgetpush.py` on the board:
 
