@@ -38,7 +38,7 @@ Do you use a coding tool such as Claude Code, Cursor or Codex? Paste this line i
 Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
 ```
 
-It does the steps below. You approve the sign-in and plug the board in once.
+It does the steps below. You approve the sign-in and plug the board in once. Before it writes code for your board, it asks which board you have and what is connected to which pin. A photo of the wiring helps, if your tool can read pictures.
 
 By hand:
 
