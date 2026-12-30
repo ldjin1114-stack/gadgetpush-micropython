@@ -38,7 +38,7 @@ Do you use a coding tool such as Claude Code, Cursor or Codex? Paste this line i
 Follow https://gadgetpush.app/setup.md to add over-the-air updates to this project.
 ```
 
-It does the steps below. You approve the sign-in and plug the board in once. Before it writes code for your board, it asks which board you have and what is connected to which pin. A photo of the wiring helps, if your tool can read pictures.
+It does the steps below. You approve the sign-in and plug the board in once. Before it writes code for your board, it asks which board you have and what is connected to which pin. A photo of the wiring helps, if your tool can read pictures. The answer stays in your GadgetPush project, so you give it once. Not sure which GPIO is D3 or SDA on your board? [Look it up](https://gadgetpush.app/guides/esp32-board-pins?utm_source=github&utm_medium=readme&utm_campaign=micropython), no account needed.
 
 By hand:
 
