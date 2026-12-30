@@ -30,6 +30,8 @@ On the project page you see which board runs what, and you decide how many board
 
 ![A project page: five boards, one of them already on version 1.4.0, the other four still waiting on 1.3.2](extras/project-page.png)
 
+When a board goes offline, a message comes to your phone or computer, on the free plan too. It is sent when the board has missed two checks in a row: with `gadgetpush.start("YOUR_DEVICE_KEY", every=10)` that is within half an hour. Give the board a name, and the message says `Cafe sign` in place of a MAC address.
+
 ## Start
 
 Do you use a coding tool such as Claude Code, Cursor or Codex? Paste this line into it, in the folder of your project:
