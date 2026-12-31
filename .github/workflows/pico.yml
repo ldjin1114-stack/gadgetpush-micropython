@@ -6,10 +6,14 @@ permissions:
   contents: read
 jobs:
   emulator:
-    name: MicroPython for the Pico W, emulated
+    name: Pico W, emulated, ${{ matrix.part }}
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 12
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [look, tests]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,13 +29,13 @@ jobs:
           git checkout -q 9a7aed3e0b9762e7097f9481dd038a42bf0cffaa
           npm ci --ignore-scripts --no-audit --no-fund
           cp "$GITHUB_WORKSPACE/tests/pico/board.ts" demo/
-          pip install -q littlefs-python && pip show littlefs-python | head -2
+          pip install -q littlefs-python
           curl -fsSLo "$RUNNER_TEMP/pico.uf2" https://micropython.org/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2
-          ls -l "$RUNNER_TEMP/pico.uf2"
           echo "PICO_EMULATOR=$RUNNER_TEMP/rp2040js" >> "$GITHUB_ENV"
           echo "PICO_FIRMWARE=$RUNNER_TEMP/pico.uf2" >> "$GITHUB_ENV"
           echo "MICROPYTHON=python3 $GITHUB_WORKSPACE/tests/pico/micropython.py" >> "$GITHUB_ENV"
       - name: It starts
+        if: matrix.part == 'look'
         continue-on-error: true
         run: |
           mkdir "$RUNNER_TEMP/hello" && cd "$RUNNER_TEMP/hello"
@@ -44,22 +48,33 @@ jobs:
           open("kept", "w").write("yes")
           raise SystemExit
           PY
-          SHOW=10 timeout 60 $MICROPYTHON main.py 2>&1 | tee ../out.txt || echo "exit $?"; ls -l
-          sudo apt-get install -y -q binutils-arm-none-eabi > /dev/null 2>&1
-          python3 - <<'PY'
-          import os, re, struct, subprocess
-          uf2 = open(os.environ["PICO_FIRMWARE"], "rb").read()
-          flash = bytearray(b"\xff" * 0x200000)
-          for at in range(0, len(uf2), 512):
-              where, size = struct.unpack("<II", uf2[at + 12:at + 20])
-              flash[where - 0x10000000:where - 0x10000000 + size] = uf2[at + 32:at + 32 + size]
-          open("/tmp/flash.bin", "wb").write(flash)
-          out = open(os.environ["RUNNER_TEMP"] + "/out.txt").read()
-          places = re.findall(r"pc ([0-9a-f]+) lr ([0-9a-f]+)", out)[0] + tuple(re.findall(r"callers (.*)", out)[0].split()[:6])
-          for place in places:
-              at = int(place, 16) & ~1
-              print("-----", place)
-              text = subprocess.run(["arm-none-eabi-objdump", "-D", "-b", "binary", "-marm", "-Mforce-thumb", "--adjust-vma=0x10000000",
-                                     f"--start-address={max(at - 48, 0x10000000)}", f"--stop-address={at + 32}", "/tmp/flash.bin"], capture_output=True, text=True).stdout
-              print("\n".join(text.splitlines()[6:]))
+          time SHOW=30 timeout 60 $MICROPYTHON main.py || echo "exit $?"; ls -l
+      - name: The version before this one
+        if: matrix.part == 'look'
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
+          curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/v0.1.2/gadgetpush.py
+          printf 'import gadgetpush\ngadgetpush.start("gp_test")\n' > main.py; printf 'print("hello")\nraise SystemExit\n' > app.py
+          time SHOW=30 timeout 60 $MICROPYTHON main.py || echo "exit $?"
+      - name: The real server, with its certificate checked
+        if: matrix.part == 'look'
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls" && cp "$GITHUB_WORKSPACE/gadgetpush.py" .
+          cat > main.py <<'PY'
+          import gc, time, gadgetpush
+          gc.collect(); print("heap before", gc.mem_free()); t = time.ticks_ms()
+          s, size = gadgetpush._get("https://gadgetpush.app/status.json"); print("answer of", size, "bytes after", time.ticks_diff(time.ticks_ms(), t), "ms, heap", gc.mem_free())
+          print(s.read(60)); s.close()
+          gadgetpush.ROOTS.clear()
+          try:
+              gadgetpush._get("https://gadgetpush.app/status.json")
+          except Exception as e:
+              print("without them it refuses:", type(e).__name__, e)
+          raise SystemExit
           PY
+          time SHOW=280 timeout 300 $MICROPYTHON main.py || echo "exit $?"
+      - name: All tests
+        if: matrix.part == 'tests'
+        run: time python3 tests/run.py

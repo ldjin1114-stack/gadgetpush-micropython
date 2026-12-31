@@ -93,10 +93,10 @@ class Bridge extends BasePeripheral {
 }
 mcu.peripherals[0x40070] = new Bridge(mcu, 'BRIDGE');
 
-/** Random bits, for the keys of a secure connection. */
+/** Random bits, for the keys of a secure connection. The other registers say that it runs. */
 class Oscillator extends BasePeripheral {
-  readUint32() {
-    return Math.random() < 0.5 ? 0 : 1;
+  readUint32(offset: number) {
+    return offset === 0x1c ? Number(Math.random() < 0.5) : 0xffffffff;
   }
   writeUint32() {}
 }
