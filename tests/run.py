@@ -269,7 +269,7 @@ def test_the_certificates_fit_the_real_server(board):
     shutil.copy(HERE / "certificates.py", board.folder)
     for _ in range(4 if PICO else 1):
         text = micropython("certificates.py", board.folder).stdout
-        if "SSL_CONN_EOF" not in text:      # the emulator is slower than a board, and the server hangs up when that takes too long
+        if "the server answers" in text:    # the emulator is slower than a board, and the server hangs up when that takes too long
             break
     has(text, "the server answers", "without them it refuses")
 

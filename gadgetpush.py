@@ -374,7 +374,10 @@ def _get(url):
                 context.load_verify_locations(cadata=binascii.a2b_base64(root))
             s = context.wrap_socket(s, server_hostname=name)
         s.write(("GET /%s HTTP/1.0\r\nHost: %s\r\nUser-Agent: GadgetPush-MicroPython/%s\r\n\r\n" % (path, host, VERSION)).encode())
-        status = int(s.readline().split()[1])
+        line = s.readline().split()
+        if len(line) < 2:
+            raise OSError("the server hung up")
+        status = int(line[1])
         size = 0
         while True:
             line = s.readline().strip()
