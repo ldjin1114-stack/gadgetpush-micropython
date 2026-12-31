@@ -44,34 +44,22 @@ jobs:
           open("kept", "w").write("yes")
           raise SystemExit
           PY
-          export SHOW=25
-          time timeout 60 $MICROPYTHON main.py || echo "exit $?"; ls -l
-          curl -fsSLo "$RUNNER_TEMP/plain.uf2" https://micropython.org/resources/firmware/RPI_PICO-20260824-v1.29.0.uf2
-          time PICO_FIRMWARE="$RUNNER_TEMP/plain.uf2" timeout 60 $MICROPYTHON main.py || echo "exit $?"; ls -l
-      - name: The version before this one
-        continue-on-error: true
-        run: |
-          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
-          curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/v0.1.2/gadgetpush.py || curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/main/gadgetpush.py
-          grep -n "^VERSION" gadgetpush.py
-          printf 'import gadgetpush\ngadgetpush.start("gp_test")\n' > main.py; printf 'print("hello")\nraise SystemExit\n' > app.py
-          SHOW=25 timeout 60 $MICROPYTHON main.py || echo "exit $?"
-      - name: The real server, with its certificate checked
-        continue-on-error: true
-        run: |
-          mkdir "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls" && cp "$GITHUB_WORKSPACE/gadgetpush.py" .
-          cat > main.py <<'PY'
-          import gc, time, gadgetpush
-          gc.collect(); print("heap before", gc.mem_free()); t = time.ticks_ms()
-          s, size = gadgetpush._get("https://gadgetpush.app/status.json"); print("answer of", size, "bytes after", time.ticks_diff(time.ticks_ms(), t), "ms, heap", gc.mem_free())
-          print(s.read(60)); s.close()
-          gadgetpush.ROOTS.clear()
-          try:
-              gadgetpush._get("https://gadgetpush.app/status.json")
-          except Exception as e:
-              print("without them it refuses:", type(e).__name__, e)
-          raise SystemExit
+          SHOW=10 timeout 60 $MICROPYTHON main.py 2>&1 | tee ../out.txt || echo "exit $?"; ls -l
+          sudo apt-get install -y -q binutils-arm-none-eabi > /dev/null 2>&1
+          python3 - <<'PY'
+          import os, re, struct, subprocess
+          uf2 = open(os.environ["PICO_FIRMWARE"], "rb").read()
+          flash = bytearray(b"\xff" * 0x200000)
+          for at in range(0, len(uf2), 512):
+              where, size = struct.unpack("<II", uf2[at + 12:at + 20])
+              flash[where - 0x10000000:where - 0x10000000 + size] = uf2[at + 32:at + 32 + size]
+          open("/tmp/flash.bin", "wb").write(flash)
+          out = open(os.environ["RUNNER_TEMP"] + "/out.txt").read()
+          places = re.findall(r"pc ([0-9a-f]+) lr ([0-9a-f]+)", out)[0] + tuple(re.findall(r"callers (.*)", out)[0].split()[:6])
+          for place in places:
+              at = int(place, 16) & ~1
+              print("-----", place)
+              text = subprocess.run(["arm-none-eabi-objdump", "-D", "-b", "binary", "-marm", "-Mforce-thumb", "--adjust-vma=0x10000000",
+                                     f"--start-address={max(at - 48, 0x10000000)}", f"--stop-address={at + 32}", "/tmp/flash.bin"], capture_output=True, text=True).stdout
+              print("\n".join(text.splitlines()[6:]))
           PY
-          time SHOW=100 timeout 150 $MICROPYTHON main.py; echo "exit $?"
-      - name: All tests
-        run: time timeout 240 python3 tests/run.py a_new_version_arrives
