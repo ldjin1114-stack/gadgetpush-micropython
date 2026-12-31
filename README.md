@@ -4,6 +4,8 @@
 
 New versions of your program over Wi-Fi, for ESP32 boards and the Raspberry Pi Pico W with MicroPython. And a way back when one does not work. [Try it on your board](#try-it-first-without-an-account), no account needed.
 
+![A board gets version 1 and version 2 over Wi-Fi. Version 3 stops with an error, and the board goes back to version 2 by itself](extras/demo.gif)
+
 You upload `app.py` on [gadgetpush.app](https://gadgetpush.app/?utm_source=github&utm_medium=readme&utm_campaign=micropython). Every board fetches it by itself, also at a friend's house or behind a router you cannot touch. No port forwarding, no server to run. When the new version stops with an error, hangs or cannot reach the server any more, the board goes back to the one before.
 
 ```python
