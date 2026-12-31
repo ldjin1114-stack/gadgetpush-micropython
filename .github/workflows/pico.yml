@@ -1,0 +1,34 @@
+name: Pico W
+on:
+  push:
+    branches: [demo-live]
+permissions:
+  contents: read
+jobs:
+  demo:
+    name: The demo on an emulated Pico W
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: The emulator and the firmware
+        run: |
+          git clone -q https://github.com/wokwi/rp2040js "$RUNNER_TEMP/rp2040js"
+          cd "$RUNNER_TEMP/rp2040js"
+          git checkout -q 9a7aed3e0b9762e7097f9481dd038a42bf0cffaa
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp "$GITHUB_WORKSPACE/tests/pico/board.ts" demo/
+          pip install -q littlefs-python==0.19.2
+          curl -fsSLo "$RUNNER_TEMP/pico.uf2" https://micropython.org/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2
+          echo "PICO_EMULATOR=$RUNNER_TEMP/rp2040js" >> "$GITHUB_ENV"
+          echo "PICO_FIRMWARE=$RUNNER_TEMP/pico.uf2" >> "$GITHUB_ENV"
+          echo "MICROPYTHON=python3 $GITHUB_WORKSPACE/tests/pico/micropython.py" >> "$GITHUB_ENV"
+      - name: The demo
+        run: mkdir "$RUNNER_TEMP/x" && PYTHONUNBUFFERED=1 python3 tests/pico/demo_live.py
