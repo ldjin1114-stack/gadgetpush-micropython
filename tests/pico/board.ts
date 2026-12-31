@@ -73,6 +73,12 @@ class Bridge extends BasePeripheral {
       const link = (this.link = net.connect(Number(port), host));
       link.on('connect', () => ((this.open = 1), (settled = true)));
       link.on('data', (data) => this.link === link && data.forEach((b) => this.got.push(b)));
+      const began = Date.now();
+      let came = 0;
+      link.on('data', (data) => (came += data.length));
+      link.on('close', () => {
+        if (process.env.SHOW) console.error(`closed: sent ${link.bytesWritten} got ${came} after ${Date.now() - began} ms, own ${this.link !== link}`);
+      });
       link.on('close', () => this.link === link && ((this.open = 0), (settled = true)));
       link.on('error', () => 0);
       this.wait(() => settled);

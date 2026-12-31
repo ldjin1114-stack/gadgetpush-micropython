@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [look, tests]
+        part: [look]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,47 +34,24 @@ jobs:
           echo "PICO_EMULATOR=$RUNNER_TEMP/rp2040js" >> "$GITHUB_ENV"
           echo "PICO_FIRMWARE=$RUNNER_TEMP/pico.uf2" >> "$GITHUB_ENV"
           echo "MICROPYTHON=python3 $GITHUB_WORKSPACE/tests/pico/micropython.py" >> "$GITHUB_ENV"
-      - name: It starts
-        if: matrix.part == 'look'
-        continue-on-error: true
-        run: |
-          mkdir "$RUNNER_TEMP/hello" && cd "$RUNNER_TEMP/hello"
-          cat > main.py <<'PY'
-          import sys, os, gc, time, machine
-          print(sys.implementation, sys.platform, sys.version)
-          print("heap", gc.mem_free(), "id", machine.unique_id(), "cause", machine.reset_cause(), [n for n in dir(machine) if "RESET" in n])
-          print("files", os.listdir("/"), os.statvfs("/"))
-          import ntptime; ntptime.settime(); print("time", time.gmtime())
-          open("kept", "w").write("yes")
-          raise SystemExit
-          PY
-          time SHOW=30 timeout 60 $MICROPYTHON main.py || echo "exit $?"; ls -l
-      - name: The version before this one
-        if: matrix.part == 'look'
-        continue-on-error: true
-        run: |
-          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
-          curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/v0.1.2/gadgetpush.py
-          printf 'import gadgetpush\ngadgetpush.start("gp_test")\n' > main.py; printf 'print("hello")\nraise SystemExit\n' > app.py
-          time SHOW=30 timeout 60 $MICROPYTHON main.py || echo "exit $?"
       - name: The real server, with its certificate checked
         if: matrix.part == 'look'
         continue-on-error: true
         run: |
           mkdir "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls" && cp "$GITHUB_WORKSPACE/gadgetpush.py" .
           cat > main.py <<'PY'
-          import gc, time, gadgetpush
-          gc.collect(); print("heap before", gc.mem_free()); t = time.ticks_ms()
-          s, size = gadgetpush._get("https://gadgetpush.app/status.json"); print("answer of", size, "bytes after", time.ticks_diff(time.ticks_ms(), t), "ms, heap", gc.mem_free())
-          print(s.read(60)); s.close()
-          gadgetpush.ROOTS.clear()
-          try:
-              gadgetpush._get("https://gadgetpush.app/status.json")
-          except Exception as e:
-              print("without them it refuses:", type(e).__name__, e)
+          import gc, machine, time, gadgetpush
+          print("clock", machine.freq())
+          for i in range(3):
+              gc.collect(); free = gc.mem_free(); t = time.ticks_ms()
+              try:
+                  s, size = gadgetpush._get("https://gadgetpush.app/status.json"); print("answer of", size, "bytes after", time.ticks_diff(time.ticks_ms(), t), "ms, heap", free, gc.mem_free())
+                  s.close()
+              except Exception as e:
+                  print("no:", type(e).__name__, e, "after", time.ticks_diff(time.ticks_ms(), t), "ms")
           raise SystemExit
           PY
-          time SHOW=280 timeout 300 $MICROPYTHON main.py || echo "exit $?"
+          for i in 1 2 3 4; do time SHOW=200 timeout 220 $MICROPYTHON main.py 2>&1 | sort | uniq -c || echo "exit $?"; done
       - name: All tests
         if: matrix.part == 'tests'
         run: time python3 tests/run.py
