@@ -98,11 +98,12 @@ def wifi(name, password, seconds=15):
             time.sleep_ms(100)
     if not w.isconnected():
         why = w.status()
-        for cause, text in (("STAT_NO_AP_FOUND", "no network with this name is in reach. Most boards only see 2.4 GHz"),
-                            ("STAT_WRONG_PASSWORD", "the password is wrong"), ("STAT_HANDSHAKE_TIMEOUT", "check the password")):
+        for cause, text in (("STAT_NO_AP_FOUND", "no network with this name is in reach, and most boards only see 2.4 GHz"),
+                            ("STAT_WRONG_PASSWORD", "the password is wrong"),
+                            ("STAT_CONNECTING", "it goes on trying. Check the name and the password")):
             if getattr(network, cause, None) == why:
                 why = text
-        log("GadgetPush: no Wi-Fi after %d seconds (%s)" % (seconds, why))
+        log("GadgetPush: no Wi-Fi after %d seconds:" % seconds, why)
     return w.isconnected()
 
 

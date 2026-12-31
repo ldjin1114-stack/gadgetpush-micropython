@@ -243,6 +243,28 @@ def test_without_a_server(board):
     has(board.start(), "check failed", "hello from cable")
 
 
+def test_it_says_what_is_wrong_with_the_wifi(board):
+    (board.folder / "wifi.py").write_text("""import sys
+
+class network:
+    STA_IF, STAT_NO_AP_FOUND, STAT_WRONG_PASSWORD, STAT_CONNECTING = 0, 201, 202, 1001
+
+    class WLAN:
+        def __init__(self, which): pass
+        def active(self, on): pass
+        def isconnected(self): return False
+        def connect(self, name, password): pass
+        def status(self): return answer
+
+sys.modules["network"] = network
+import gadgetpush
+for answer in (201, 202, 1001, 7):
+    assert not gadgetpush.wifi("name", "password", seconds=0)
+""")
+    has(micropython("wifi.py", board.folder).stdout, "after 0 seconds: no network with this name", "seconds: the password is wrong",
+        "seconds: it goes on trying", "seconds: 7")
+
+
 def test_the_certificates_fit_the_real_server(board):
     shutil.copy(HERE / "certificates.py", board.folder)
     for _ in range(4 if PICO else 1):

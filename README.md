@@ -2,7 +2,7 @@
 
 [![Check](https://github.com/ldjin1114-stack/gadgetpush-micropython/actions/workflows/check.yml/badge.svg)](https://github.com/ldjin1114-stack/gadgetpush-micropython/actions/workflows/check.yml)
 
-New versions of your program over Wi-Fi, for ESP32 boards that run MicroPython. And a way back when one does not work.
+New versions of your program over Wi-Fi, for ESP32 boards and the Raspberry Pi Pico W with MicroPython. And a way back when one does not work. [Try it on your board](#try-it-first-without-an-account), no account needed.
 
 You upload `app.py` on [gadgetpush.app](https://gadgetpush.app/?utm_source=github&utm_medium=readme&utm_campaign=micropython). Every board fetches it by itself, also at a friend's house or behind a router you cannot touch. No port forwarding, no server to run. When the new version stops with an error, hangs or cannot reach the server any more, the board goes back to the one before.
 
@@ -32,6 +32,43 @@ On the project page you see which board runs what, and you decide how many board
 
 When a board goes offline, a message comes to your phone or computer, on the free plan too. It is sent when the board has missed two checks in a row: with `gadgetpush.start("YOUR_DEVICE_KEY", every=10)` that is within half an hour. Give the board a name, and the message says `Cafe sign` in place of a MAC address.
 
+## Try it first, without an account
+
+With the word `demo` in the place of a device key, your board gets three small programs from us over Wi-Fi, one after the other. The third one has a mistake in it, on purpose. MicroPython stays on the board, but this writes over its `main.py`. To keep yours, run `mpremote cp :main.py old_main.py` first.
+
+```python
+# main.py
+import gadgetpush
+
+gadgetpush.wifi("your-wifi", "your-wifi-password")
+gadgetpush.start("demo")
+```
+
+```text
+mpremote mip install github:ldjin1114-stack/gadgetpush-micropython
+mpremote cp main.py :
+mpremote reset
+```
+
+Now type `mpremote` and watch for one or two minutes:
+
+```text
+GadgetPush: fetching demo-1 with 268 bytes
+GadgetPush: starting demo-1 from /gp/a/, on trial
+Version 1 runs. It came over Wi-Fi. In 10 seconds this board gets the next one.
+GadgetPush: fetching demo-2 with 624 bytes
+GadgetPush: starting demo-2 from /gp/b/, on trial
+Version 2 runs. The next one has a mistake in it. In 10 seconds this board gets it.
+GadgetPush: fetching demo-3 with 133 bytes
+GadgetPush: starting demo-3 from /gp/a/, on trial
+Version 3 runs, and stops with an error now.
+ZeroDivisionError: divide by zero
+GadgetPush: demo-3 stopped with an error, going back to demo-2
+Version 3 stopped with an error, so this board went back to version 2 by itself.
+```
+
+When `mpremote` says `device disconnected`, the board has just restarted: type it again. You find the way with Thonny [in the guide](https://gadgetpush.app/guides/micropython-ota-update?utm_source=github&utm_medium=readme&utm_campaign=micropython#try-it-first-without-an-account). To see it once more, run `mpremote rm -r :gp` and restart the board.
+
 ## Start
 
 Do you use a coding tool such as Claude Code, Cursor or Codex? Paste this line into it, in the folder of your project:
@@ -44,7 +81,7 @@ It does the steps below. You approve the sign-in and plug the board in once. Bef
 
 By hand:
 
-1. [Create a free account](https://gadgetpush.app/signup?utm_source=github&utm_medium=readme&utm_campaign=micropython) (5 boards, no credit card). Add a project with the chip family **MicroPython or other** and copy its device key.
+1. [Create a free account](https://gadgetpush.app/signup?utm_source=github&utm_medium=readme&utm_campaign=micropython) (5 boards, no credit card) and press **Start with MicroPython**. The page of the project shows its device key, and both files with the key in them.
 2. Put `gadgetpush.py` on the board:
 
    ```text
@@ -134,8 +171,10 @@ After a deep sleep the board only asks when your program calls `check()`. That c
 - At each check the board sends its MAC address and the version it runs, and the version it went back from. That is how the server tells boards apart.
 - It also sends how it is doing: how long it has been running, why it started, its free memory and its Wi-Fi signal. The project page shows them and can send you a message when a board keeps restarting. An error that ends your program counts as a crash there. See [Board health](https://gadgetpush.app/docs#board-health).
 - `gadgetpush.HOST` is the server that the board asks. It can be one of your own: the [JSON answer](https://gadgetpush.app/docs/api) is small, and there is a little server for it in [tests/run.py](tests/run.py).
-- Tried on a real XIAO ESP32C6 with MicroPython 1.29.0: an update, a version with an error, one with a typing mistake, one that hangs, a restart in the middle of a download, a damaged file, a full disk, deep sleep and a watchdog. We have not tried other boards that run MicroPython, such as the Pico W.
-- GitHub runs [the tests](tests/run.py) with MicroPython 1.24.1 to 1.29.0 at every change and once a month. They run on a computer, not on a board.
+- Tried on a real XIAO ESP32C6 with MicroPython 1.29.0: an update, a version with an error, one with a typing mistake, one that hangs, a restart in the middle of a download, a damaged file, a full disk, deep sleep and a watchdog.
+- The Raspberry Pi Pico W has only run in an emulator here so far. Its real firmware goes through [the same tests](tests/pico) there, and reaches our server with the certificate checked. Do you have a real one? [Tell us how it went](https://github.com/ldjin1114-stack/gadgetpush-micropython/issues).
+- It is for MicroPython, not for CircuitPython, which has other modules for Wi-Fi and for restarting the board.
+- GitHub runs [the tests](tests/run.py) with MicroPython 1.24.1 to 1.29.0 and with the emulated Pico W, at every change and once a month.
 
 ## Help
 
