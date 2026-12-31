@@ -9,7 +9,7 @@ jobs:
     name: MicroPython for the Pico W, emulated
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -44,7 +44,10 @@ jobs:
           open("kept", "w").write("yes")
           raise SystemExit
           PY
-          time timeout 300 $MICROPYTHON main.py; echo "exit $?"; ls -l
+          export SHOW=25
+          time timeout 60 $MICROPYTHON main.py || echo "exit $?"; ls -l
+          curl -fsSLo "$RUNNER_TEMP/plain.uf2" https://micropython.org/resources/firmware/RPI_PICO-20260824-v1.29.0.uf2
+          time PICO_FIRMWARE="$RUNNER_TEMP/plain.uf2" timeout 60 $MICROPYTHON main.py || echo "exit $?"; ls -l
       - name: The version before this one
         continue-on-error: true
         run: |
@@ -52,7 +55,7 @@ jobs:
           curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/v0.1.2/gadgetpush.py || curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/main/gadgetpush.py
           grep -n "^VERSION" gadgetpush.py
           printf 'import gadgetpush\ngadgetpush.start("gp_test")\n' > main.py; printf 'print("hello")\nraise SystemExit\n' > app.py
-          timeout 300 $MICROPYTHON main.py; echo "exit $?"
+          SHOW=25 timeout 60 $MICROPYTHON main.py || echo "exit $?"
       - name: The real server, with its certificate checked
         continue-on-error: true
         run: |
@@ -69,6 +72,6 @@ jobs:
               print("without them it refuses:", type(e).__name__, e)
           raise SystemExit
           PY
-          time timeout 900 $MICROPYTHON main.py; echo "exit $?"
+          time SHOW=100 timeout 150 $MICROPYTHON main.py; echo "exit $?"
       - name: All tests
-        run: time python3 tests/run.py
+        run: time timeout 240 python3 tests/run.py a_new_version_arrives

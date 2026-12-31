@@ -12,6 +12,7 @@ import { bootromB1 } from './bootrom.js';
 import { loadUF2 } from './load-flash.js';
 import { BasePeripheral } from '../src/peripherals/peripheral.js';
 import { Simulator } from '../src/simulator.js';
+import { USBCDC } from '../src/usb/cdc.js';
 import { ConsoleLogger, LogLevel } from '../src/utils/logging.js';
 
 const [firmware, files] = process.argv.slice(2);
@@ -144,6 +145,15 @@ function go() {
   if (running) setImmediate(go);
 }
 
+if (process.env.SHOW) {
+  // what the board says over USB, and where it is after so many seconds
+  new USBCDC(mcu.usbCtrl).onSerialData = (value) => void process.stderr.write(value);
+  setTimeout(() => {
+    const hex = (n: number) => (n >>> 0).toString(16);
+    console.error(`\nstill running: pc ${hex(core.PC)} lr ${hex(core.LR)} waiting ${core.waiting} at ${clock.nanos / 1e9} s`);
+    end(9);
+  }, 1000 * Number(process.env.SHOW));
+}
 core.PC = 0x10000000;
 running = true;
 go();
