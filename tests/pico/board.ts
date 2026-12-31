@@ -73,12 +73,6 @@ class Bridge extends BasePeripheral {
       const link = (this.link = net.connect(Number(port), host));
       link.on('connect', () => ((this.open = 1), (settled = true)));
       link.on('data', (data) => this.link === link && data.forEach((b) => this.got.push(b)));
-      const began = Date.now();
-      let came = 0;
-      link.on('data', (data) => (came += data.length));
-      link.on('close', () => {
-        if (process.env.SHOW) console.error(`closed: sent ${link.bytesWritten} got ${came} after ${Date.now() - began} ms, own ${this.link !== link}`);
-      });
       link.on('close', () => this.link === link && ((this.open = 0), (settled = true)));
       link.on('error', () => 0);
       this.wait(() => settled);
@@ -151,37 +145,7 @@ function go() {
   if (running) setImmediate(go);
 }
 
-if (process.env.SHOW) {
-  // what the board says over USB, and where it is after so many seconds
-  new USBCDC(mcu.usbCtrl).onSerialData = (value) => void process.stderr.write(value);
-  setTimeout(() => {
-    const hex = (n: number) => (n >>> 0).toString(16);
-    console.error(`\nstill running: pc ${hex(core.PC)} lr ${hex(core.LR)} waiting ${core.waiting} at ${clock.nanos / 1e9} s`);
-    console.error('registers', [...core.registers].map(hex).join(' '));
-    const back = [];
-    for (let at = core.registers[13]; at < 0x20042000 && back.length < 24; at += 4) {
-      const word = mcu.readUint32(at);
-      if (word & 1 && word > 0x10000100 && word < 0x10100000) back.push(hex(word - 1));
-    }
-    console.error('callers', back.join(' '));
-    const seen = new Map<string, number>();
-    const read = mcu.readUint32.bind(mcu);
-    const write = mcu.writeUint32.bind(mcu);
-    const count = (what: string) => seen.set(what, (seen.get(what) ?? 0) + 1);
-    mcu.readUint32 = (at: number) => {
-      const value = read(at);
-      if (at >>> 0 >= 0x40000000) count(`read ${hex(at)} = ${hex(value)} from ${hex(core.PC)}`);
-      return value;
-    };
-    mcu.writeUint32 = (at: number, value: number) => {
-      if (at >>> 0 >= 0x40000000) count(`write ${hex(at)} = ${hex(value)} from ${hex(core.PC)}`);
-      write(at, value);
-    };
-    for (let i = 0; i < 300000 && !core.waiting; i++) clock.tick(core.executeInstruction() * NANOS);
-    [...seen].sort((a, b) => b[1] - a[1]).slice(0, 25).forEach(([what, n]) => console.error(String(n).padStart(7), what));
-    process.exit(9);
-  }, 1000 * Number(process.env.SHOW));
-}
+if (process.env.SHOW) new USBCDC(mcu.usbCtrl).onSerialData = (value) => void process.stderr.write(value); // what it says over USB
 core.PC = 0x10000000;
 running = true;
 go();

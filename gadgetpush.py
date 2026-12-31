@@ -96,13 +96,20 @@ def wifi(name, password, seconds=15):
         end = time.ticks_add(time.ticks_ms(), seconds * 1000)
         while not w.isconnected() and time.ticks_diff(end, time.ticks_ms()) > 0:
             time.sleep_ms(100)
+    if not w.isconnected():
+        why = w.status()
+        for cause, text in (("STAT_NO_AP_FOUND", "no network with this name is in reach. Most boards only see 2.4 GHz"),
+                            ("STAT_WRONG_PASSWORD", "the password is wrong"), ("STAT_HANDSHAKE_TIMEOUT", "check the password")):
+            if getattr(network, cause, None) == why:
+                why = text
+        log("GadgetPush: no Wi-Fi after %d seconds (%s)" % (seconds, why))
     return w.isconnected()
 
 
 def start(key, first="cable", every=60, give_up_after=10):
     """Runs the newest version of your program. Call it as the last line of main.py.
 
-    key: the device key of your project
+    key: the device key of your project, or "demo" to see how it works before you have one
     first: the version of the app.py that you copied over the cable yourself
     every: minutes between two checks
     give_up_after: how many minutes a new version has for reaching the server
@@ -115,6 +122,8 @@ def start(key, first="cable", every=60, give_up_after=10):
             _state = json.load(f)
     except (OSError, ValueError):
         _state = {"now": ["", first]}
+    if key != "demo" and _state["now"][1].startswith("demo-"):
+        _state = {"now": ["", first]}       # the demo ran here before. Now the board is yours
     _cause = _why()
     slept = _cause == "sleep"
     if "stopped" in _state:     # your program stopped with an error, and that is why the board restarted

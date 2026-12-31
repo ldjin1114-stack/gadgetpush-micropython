@@ -198,6 +198,20 @@ def test_a_version_that_fills_the_disk(board):
     assert board.server.refused == {"1.0.1"}
 
 
+def test_a_board_that_tried_the_demo_before(board):
+    main = board.folder / "main.py"
+    own = main.read_text()
+    main.write_text(own.replace("gp_test", "demo"))
+    board.release("demo-1", APP)
+    has(board.start(), "hello from demo-1", "keeping demo-1")
+    main.write_text(own)                            # with a key of its own it starts over
+    board.release("cable", APP)
+    has(board.start(), "nothing new (current)", "starting cable from /", "hello from cable")
+    assert board.server.asked[-1]["ver"] == "cable" and board.server.asked[-1]["key"] == "gp_test"
+    board.release("1.0.1", APP)
+    has(board.start(), "fetching 1.0.1", "hello from 1.0.1", "keeping 1.0.1")
+
+
 def test_a_damaged_file(board):
     board.release("1.0.1", APP)
     board.server.spoil = lambda data: data[:-1] + b"#"
