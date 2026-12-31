@@ -1,0 +1,74 @@
+name: Pico W
+on:
+  push:
+    branches: [pico]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    name: MicroPython for the Pico W, emulated
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: The emulator and the firmware
+        run: |
+          git clone -q https://github.com/wokwi/rp2040js "$RUNNER_TEMP/rp2040js"
+          cd "$RUNNER_TEMP/rp2040js"
+          git checkout -q 9a7aed3e0b9762e7097f9481dd038a42bf0cffaa
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp "$GITHUB_WORKSPACE/tests/pico/board.ts" demo/
+          pip install -q littlefs-python && pip show littlefs-python | head -2
+          curl -fsSLo "$RUNNER_TEMP/pico.uf2" https://micropython.org/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2
+          ls -l "$RUNNER_TEMP/pico.uf2"
+          echo "PICO_EMULATOR=$RUNNER_TEMP/rp2040js" >> "$GITHUB_ENV"
+          echo "PICO_FIRMWARE=$RUNNER_TEMP/pico.uf2" >> "$GITHUB_ENV"
+          echo "MICROPYTHON=python3 $GITHUB_WORKSPACE/tests/pico/micropython.py" >> "$GITHUB_ENV"
+      - name: It starts
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/hello" && cd "$RUNNER_TEMP/hello"
+          cat > main.py <<'PY'
+          import sys, os, gc, time, machine
+          print(sys.implementation, sys.platform, sys.version)
+          print("heap", gc.mem_free(), "id", machine.unique_id(), "cause", machine.reset_cause(), [n for n in dir(machine) if "RESET" in n])
+          print("files", os.listdir("/"), os.statvfs("/"))
+          import ntptime; ntptime.settime(); print("time", time.gmtime())
+          open("kept", "w").write("yes")
+          raise SystemExit
+          PY
+          time timeout 300 $MICROPYTHON main.py; echo "exit $?"; ls -l
+      - name: The version before this one
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
+          curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/v0.1.2/gadgetpush.py || curl -fsSLo gadgetpush.py https://raw.githubusercontent.com/ldjin1114-stack/gadgetpush-micropython/main/gadgetpush.py
+          grep -n "^VERSION" gadgetpush.py
+          printf 'import gadgetpush\ngadgetpush.start("gp_test")\n' > main.py; printf 'print("hello")\nraise SystemExit\n' > app.py
+          timeout 300 $MICROPYTHON main.py; echo "exit $?"
+      - name: The real server, with its certificate checked
+        continue-on-error: true
+        run: |
+          mkdir "$RUNNER_TEMP/tls" && cd "$RUNNER_TEMP/tls" && cp "$GITHUB_WORKSPACE/gadgetpush.py" .
+          cat > main.py <<'PY'
+          import gc, time, gadgetpush
+          gc.collect(); print("heap before", gc.mem_free()); t = time.ticks_ms()
+          s, size = gadgetpush._get("https://gadgetpush.app/status.json"); print("answer of", size, "bytes after", time.ticks_diff(time.ticks_ms(), t), "ms, heap", gc.mem_free())
+          print(s.read(60)); s.close()
+          gadgetpush.ROOTS.clear()
+          try:
+              gadgetpush._get("https://gadgetpush.app/status.json")
+          except Exception as e:
+              print("without them it refuses:", type(e).__name__, e)
+          raise SystemExit
+          PY
+          time timeout 900 $MICROPYTHON main.py; echo "exit $?"
+      - name: All tests
+        run: time python3 tests/run.py

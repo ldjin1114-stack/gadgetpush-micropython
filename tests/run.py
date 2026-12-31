@@ -3,7 +3,8 @@
     python3 tests/run.py
 
 Needs Linux with Docker. MICROPYTHON_IMAGE picks another version, MICROPYTHON another command, for example
-MICROPYTHON=micropython for one that is installed.
+MICROPYTHON=micropython for one that is installed. With pico/micropython.py it is the firmware of a Raspberry Pi Pico W,
+in an emulator.
 
 Every start of the "board" is one run of MicroPython. machine.reset() ends it with exit code 3, and it starts again.
 """
@@ -25,6 +26,8 @@ import urllib.parse
 HERE = pathlib.Path(__file__).resolve().parent
 IMAGE = os.environ.get("MICROPYTHON_IMAGE", "micropython/unix:v1.29.0")
 RESET = 3
+PICO = "PICO_FIRMWARE" in os.environ
+AGAIN = "other" if PICO else "power"        # what a board says after machine.reset(). machine.py always says power
 
 MAIN = """import gadgetpush
 gadgetpush.HOST = "http://127.0.0.1:%d"
@@ -87,8 +90,8 @@ class Board:
     def start(self):
         """Switches the board on. Returns what it printed until its program ended by itself."""
         text = ""
-        for _ in range(8):
-            r = micropython("main.py", self.folder)
+        for again in range(8):
+            r = micropython("main.py", self.folder, again)
             text += r.stdout
             if r.returncode != RESET:
                 return text
@@ -98,13 +101,14 @@ class Board:
         return json.loads((self.folder / "gp" / "state.json").read_text())["now"][1]
 
 
-def micropython(file, folder):
+def micropython(file, folder, again=0):
     if "MICROPYTHON" in os.environ:
         command = shlex.split(os.environ["MICROPYTHON"])
     else:
         command = ["docker", "run", "--rm", "--network", "host", "--user", "%d:%d" % (os.getuid(), os.getgid()),
                    "-v", "%s:/board" % folder, "-w", "/board", "--entrypoint", "micropython", IMAGE]
-    return subprocess.run([*command, file], cwd=folder, timeout=120, encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return subprocess.run([*command, file], cwd=folder, timeout=300, encoding="utf-8", stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          env=dict(os.environ, AFTER_RESET="1" if again else ""))
 
 
 def has(text, *parts):
@@ -124,7 +128,8 @@ def test_a_new_version_arrives_and_stays(board):
     has(board.start(), "fetching 1.0.1", "starting 1.0.1 from gp/a/, on trial", "hello from 1.0.1", "keeping 1.0.1")
     has(board.start(), "nothing new (current)", "hello from 1.0.1")
     asked = board.server.asked[-1]
-    assert [asked[k] for k in ("key", "id", "ver", "reset")] == ["gp_test", "02:00:00:00:00:01", "1.0.1", "power"]
+    assert [asked[k] for k in ("key", "ver", "reset")] == ["gp_test", "1.0.1", "power"]
+    assert len(asked["id"]) == 8 * 3 - 1 if PICO else asked["id"] == "02:00:00:00:00:01"
     assert int(asked["up"]) < 60 and int(asked["heap"]) > 10000 and "rssi" not in asked and "bad" not in asked
 
 
@@ -168,13 +173,13 @@ def test_a_version_that_stops_later_can_be_repaired(board):
     board.release("1.0.1", "import gadgetpush\nprint('hello from 1.0.1')\ngadgetpush.check(True)\nprint(1 / 0)\n")
     r = micropython("main.py", board.folder)        # fetches it
     assert r.returncode == RESET, r.stdout
-    r = micropython("main.py", board.folder)        # it passes the trial, then stops. The board waits 30 seconds
+    r = micropython("main.py", board.folder, 1)     # it passes the trial, then stops. The board waits 30 seconds
     has(r.stdout, "keeping 1.0.1", "ZeroDivisionError", "restarts in 30 seconds")
-    assert board.server.asked[-1]["reset"] == "power"
+    assert board.server.asked[-1]["reset"] == AGAIN
     board.release("1.0.2", APP)
     has(board.start(), "fetching 1.0.2", "hello from 1.0.2", "keeping 1.0.2")
     told = [(a["ver"], a["reset"]) for a in board.server.asked[-3:]]
-    assert told == [("1.0.1", "power"), ("1.0.1", "panic"), ("1.0.2", "power")], told      # the error is told once
+    assert told == [("1.0.1", AGAIN), ("1.0.1", "panic"), ("1.0.2", AGAIN)], told          # the error is told once
 
 
 def test_a_full_disk_does_not_keep_it_from_restarting(board):
@@ -183,6 +188,14 @@ def test_a_full_disk_does_not_keep_it_from_restarting(board):
     r = micropython("main.py", board.folder)
     has(r.stdout, "ZeroDivisionError", "restarts in 30 seconds")
     assert r.returncode == RESET, r.stdout
+
+
+def test_a_version_that_fills_the_disk(board):
+    if not PICO:
+        return                                      # the disk of a computer is too big for this
+    board.release("1.0.1", "with open('junk', 'wb') as f:\n    while True:\n        f.write(bytes(4096))\n        f.flush()\n")
+    has(board.start(), "starting 1.0.1", "OSError: 28", "going back to cable", "hello from cable")
+    assert board.server.refused == {"1.0.1"}
 
 
 def test_a_damaged_file(board):

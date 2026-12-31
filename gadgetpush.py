@@ -1,6 +1,6 @@
 """GadgetPush for MicroPython: new versions of your program over Wi-Fi, and a way back when one does not work.
 
-For ESP32 boards. Tested with MicroPython 1.29. MIT license.
+For ESP32 boards and the Raspberry Pi Pico W. Tested with MicroPython 1.29. MIT license.
 Guide: https://gadgetpush.app/guides/micropython-ota-update
 
 main.py stays on the board:
@@ -29,7 +29,7 @@ import socket
 import sys
 import time
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 HOST = "https://gadgetpush.app"
 FOLDER = "/gp"                  # holds the versions that came over Wi-Fi, in two folders that take turns: a and b
 ID = ":".join("%02X" % b for b in machine.unique_id())
@@ -80,6 +80,8 @@ _key = ""
 _every = 60 * 60 * 1000
 _next = None
 _cause = "other"                # why the board started
+_pico = sys.platform == "rp2"   # a Pico W knows fewer causes, and has only one second thread
+_timer = None                   # looks after a trial there. Kept here, or MicroPython throws it away
 _up = 0                         # for how many ms it has been running, up to _seen
 _seen = time.ticks_ms()
 
@@ -113,21 +115,18 @@ def start(key, first="cable", every=60, give_up_after=10):
             _state = json.load(f)
     except (OSError, ValueError):
         _state = {"now": ["", first]}
-    slept = machine.reset_cause() == machine.DEEPSLEEP_RESET
+    _cause = _why()
+    slept = _cause == "sleep"
     if "stopped" in _state:     # your program stopped with an error, and that is why the board restarted
         _note_stop(False)
         _cause = "panic"
-    else:
-        _cause = {machine.PWRON_RESET: "power", machine.HARD_RESET: "software", machine.WDT_RESET: "wdt",
-                  machine.DEEPSLEEP_RESET: "sleep", machine.SOFT_RESET: "software"}.get(machine.reset_cause(), "other")
     if "trial" in _state:
         # A restart ends the trial. Only a board that sleeps between its measurements gets more than one start.
         if _state["trial"] >= (10 if slept else 1):
             _go_back("did not reach the server")
         _state["trial"] += 1
         _save(_state)
-        import _thread
-        _thread.start_new_thread(_watch, (int(give_up_after * 60 * 1000),))
+        _watch(int(give_up_after * 60 * 1000))
     elif not slept:
         _check(False)           # before your program starts, so that a new version can also repair one that stops early
     folder, version = _state["now"]
@@ -192,6 +191,16 @@ def _check(from_app):
         wait = 30 * 1000
     _next = time.ticks_add(time.ticks_ms(), min(wait, _every))
     return not error
+
+
+def _why():
+    """Why the board started. Not every board has a name for every cause."""
+    cause = machine.reset_cause()
+    for name, word in (("PWRON_RESET", "power"), ("HARD_RESET", "software"), ("WDT_RESET", "wdt"),
+                       ("DEEPSLEEP_RESET", "sleep"), ("SOFT_RESET", "software")):
+        if getattr(machine, name, None) == cause:
+            return "other" if _pico and word == "wdt" else word     # machine.reset() looks like a watchdog on a Pico
+    return "other"
 
 
 def _note_stop(stopped):
@@ -301,18 +310,38 @@ def _go_back(why, stopped=False):
     state = {"now": _state["old"], "bad": _state["now"][1]}
     if stopped:
         state["stopped"] = 1
-    _save(state)
+    try:
+        _save(state)
+    except OSError:             # a full disk: the version that has to go makes room
+        _empty(FOLDER + "/" + _state["now"][0])
+        _save(state)
     time.sleep_ms(200)
     machine.reset()
 
 
 def _watch(ms):
-    """Runs beside your program during a trial, so that a version that hangs does not stay."""
+    """Looks after a trial beside your program, so that a version that hangs does not stay."""
+    global _timer
     end = time.ticks_add(time.ticks_ms(), ms)
-    while "trial" in _state:
+
+    def look(timer=None):
+        if "trial" not in _state:
+            if timer:
+                timer.deinit()
+            return False
         if time.ticks_diff(end, time.ticks_ms()) < 0:
             _go_back("did not reach the server in time")
-        time.sleep(1)
+        return True
+
+    def stay():
+        while look():
+            time.sleep(1)
+
+    if _pico:                   # its one second thread stays free for your program
+        _timer = machine.Timer(period=1000, callback=look)
+    else:
+        import _thread
+        _thread.start_new_thread(stay, ())
 
 
 def _get(url):
